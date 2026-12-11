@@ -1,0 +1,8 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#20284e"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><title>パーソナルAIパートナー</title>
+<header><span class="stamp" aria-hidden="true">✦</span><div><h1>パーソナルAIパートナー</h1><p>通知から、いつもの会話へ。</p></div></header>
+<main>
+  <section id="signin"><span class="eyebrow">先行試作</span><h2>ふたりの会話を開く</h2><p>Googleでログインすると、あなたのチャットが開きます。</p><button id="login" type="button" disabled>Googleでログイン</button></section>
+  <section id="chat" hidden><span class="eyebrow">あなたのチャット</span><h2 id="greeting">おかえり</h2><p>この試作では、テスト通知からここに戻れるかを確認します。</p><div id="messages" role="log" aria-live="polite"></div></section>
+  <section id="settings" hidden><h2>この端末の通知</h2><p>通知に会話の本文は載せません。</p><div class="toolbar"><button id="enable" type="button">通知を許可する</button><button id="test" type="button" disabled>テスト通知を送る</button><button id="off" type="button" disabled>通知をオフ</button></div><button class="secondary" id="logout" type="button">ログアウト</button></section>
+  <p id="status" role="status">接続を確認しています…</p>
+</main><script src="/firebase-config.js"></script><script src="/app.js" defer></script></html>
