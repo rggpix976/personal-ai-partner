@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,browserLocalPersistence,setPersistence } from 'firebase/auth';
-import { getFirestore,doc,getDoc,collection,query,orderBy,limit,onSnapshot } from 'firebase/firestore';
+import { getFirestore,doc,getDoc,collection,query,orderBy,limit,onSnapshot,setDoc,deleteDoc,serverTimestamp } from 'firebase/firestore';
 import { getFunctions,httpsCallable } from 'firebase/functions';
 import { getMessaging,getToken,deleteToken,isSupported,onMessage } from 'firebase/messaging';
 import { readBinding,saveBinding,clearBinding } from './device.js';
@@ -15,10 +15,12 @@ else { void start().catch(()=>status('接続の準備ができませんでした
 async function start(){
  const app=initializeApp(config.firebase), auth=getAuth(app), db=getFirestore(app), fun=getFunctions(app,config.functionsRegion||'asia-northeast1');
  const request=(name,data)=>httpsCallable(fun,name)(data);
+ const manual=config.deliveryMode==='operator';
+ const registration=(uid,deviceId)=>doc(db,'pilotManualDevices',uid,'devices',deviceId);
  const provider=new GoogleAuthProvider();
  await setPersistence(auth,browserLocalPersistence);
  let user=null,sub=null,revision=0,working=false,localEnabled=false,supported=false,reg=null,messaging=null;
- const pushUi=()=>{el('enable').disabled=working||!user||!supported||localEnabled;el('test').disabled=working||!user||!localEnabled;el('off').disabled=working||!user||!localEnabled;el('logout').disabled=working;};
+ const pushUi=()=>{el('enable').disabled=working||!user||!supported||localEnabled;el('test').hidden=manual;el('test').disabled=manual||working||!user||!localEnabled;el('off').disabled=working||!user||!localEnabled;el('logout').disabled=working;};
  async function operation(fn){if(working)return;working=true;pushUi();try{await fn();}catch(err){status(err?.code==='functions/resource-exhausted'?'続けて送信できません。少し待ってから試してください。':'操作を完了できませんでした。もう一度お試しください。');}finally{working=false;pushUi();}}
  el('login').disabled=false;
  el('login').onclick=async()=>{
@@ -89,7 +91,8 @@ async function start(){
    if(!token||auth.currentUser?.uid!==owner.uid)throw new Error();
    const old=await readBinding();
    const deviceId=old?.uid===owner.uid&&idValid(old.deviceId)?old.deviceId:makeId();
-   await request('registerPushDevice',{deviceId,token});
+   if(manual)await setDoc(registration(owner.uid,deviceId),{token,updatedAt:serverTimestamp()});
+   else await request('registerPushDevice',{deviceId,token});
    if(auth.currentUser?.uid!==owner.uid)return;
    await saveBinding({uid:owner.uid,deviceId,enabled:true});
    localEnabled=true;status('この端末の通知をオンにしました。');
@@ -105,7 +108,7 @@ async function start(){
    await clearBinding();localEnabled=false;
    if(b?.uid!==user?.uid||!b?.deviceId)return;
    // Clear local display gate first; never show or open stale-account notifications.
-   const result=await Promise.allSettled([request('removePushDevice',{deviceId:b.deviceId}),
+   const result=await Promise.allSettled([manual?deleteDoc(registration(b.uid,b.deviceId)):request('removePushDevice',{deviceId:b.deviceId}),
      (async()=>{await getMessagingReady();return deleteToken(messaging);})()]);
    if(result.every(r=>r.status==='rejected'))throw new Error();
  }

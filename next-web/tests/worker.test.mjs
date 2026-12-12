@@ -40,3 +40,21 @@ test('worker ignores wrong-device and stale taps after logout',async()=>{
  await click(calls[0][2].data);
  assert.equal(calls.length,1);
 });
+
+test('click opens a normal window when Android rejects navigation in an existing custom tab',async()=>{
+ const {self,calls,click}=worker();
+ self.clients.matchAll=async()=>[
+   {url:'https://pilot.example/__/auth/handler',navigate(){throw Error('auth tab must not be touched');}},
+   {url:'https://pilot.example/',navigate:async()=>{throw Error('Cannot navigate custom tab');}}
+ ];
+ await self.background({data:{kind:'partner_chat',deviceId:a,messageId:b}});
+ await click(calls[0][2].data);
+ assert.deepEqual(calls.at(-1),['opened','https://pilot.example/?message='+b]);
+});
+test('click opens the exact message if listing browser windows fails',async()=>{
+ const {self,calls,click}=worker();
+ self.clients.matchAll=async()=>{throw Error('Browser windows unavailable');};
+ await self.background({data:{kind:'partner_chat',deviceId:a,messageId:b}});
+ await click(calls[0][2].data);
+ assert.deepEqual(calls.at(-1),['opened','https://pilot.example/?message='+b]);
+});

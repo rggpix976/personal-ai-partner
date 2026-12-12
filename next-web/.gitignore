@@ -6,3 +6,7 @@ firebase-debug.log
 *-debug.log
 public/firebase-config.js
 functions/.env*
+
+/.pilot-deploy-*/
+/.pilot-deploy-*.zip
+/pilot-worker-click-fallback.js

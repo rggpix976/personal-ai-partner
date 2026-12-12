@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
-import {collection,doc,getDoc,getDocs,setDoc} from 'firebase/firestore';
+import {collection,doc,getDoc,getDocs,setDoc,deleteDoc,serverTimestamp} from 'firebase/firestore';
 const env=await initializeTestEnvironment({projectId:'demo-partner',firestore:{rules:await readFile('firestore.rules','utf8')}});
 try{
  await env.withSecurityRulesDisabled(async ctx=>{
@@ -24,5 +24,17 @@ try{
  await assertFails(setDoc(doc(stranger,'pilotUsers','eve'),{enabled:true}));
  await assertFails(getDoc(doc(anon,'users','alice','messages','test')));
  await assertFails(getDoc(doc(password,'users','alice','messages','test')));
- console.log('PASS: pilot allowlist, owner reads only, server-only token/message writes, provider and anonymous denials (8).');
+ const id='a'.repeat(32);
+ const device=doc(owner,'pilotManualDevices','alice','devices',id);
+ const enrollment={token:'a'.repeat(64),updatedAt:serverTimestamp()};
+ await assertSucceeds(setDoc(device,enrollment));
+ await assertFails(getDoc(device));
+ await assertFails(setDoc(doc(owner,'pilotManualDevices','bob','devices',id),enrollment));
+ await assertFails(setDoc(doc(stranger,'pilotManualDevices','eve','devices',id),enrollment));
+ await assertFails(setDoc(device,{...enrollment,extra:'no'}));
+ await assertFails(setDoc(doc(owner,'pilotManualDevices','alice','devices','bad'),enrollment));
+ await assertFails(setDoc(device,{...enrollment,updatedAt:new Date(0)}));
+ await assertFails(deleteDoc(doc(stranger,'pilotManualDevices','alice','devices',id)));
+ await assertSucceeds(deleteDoc(device));
+ console.log('PASS: pilot allowlist, owner reads only, server-only token/message writes, provider and anonymous denials, and write-only device registration (17).');
 }finally{await env.cleanup();}

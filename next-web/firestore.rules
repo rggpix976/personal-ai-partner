@@ -10,6 +10,16 @@ service cloud.firestore {
     match /pilotUsers/{uid} {
       allow get: if pilot(uid);
     }
+    match /pilotManualDevices/{uid}/devices/{deviceId} {
+      allow create, update: if pilot(uid) && deviceId.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasAll(['token', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['token', 'updatedAt'])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() >= 32 && request.resource.data.token.size() <= 4096
+        && request.resource.data.token.matches('^[A-Za-z0-9:_-]+$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if pilot(uid);
+    }
     match /users/{uid}/messages/{id} {
       allow get, list: if pilot(uid);
     }
