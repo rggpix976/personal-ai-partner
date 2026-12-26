@@ -209,6 +209,9 @@ function dispatchQueueEvent_(event, options) {
       leaseToken: event.lockedBy
     });
   }
+  if (event.eventType === 'MORNING_WEATHER_SEND') {
+    return MorningWeatherService.process(event);
+  }
   if (event.eventType === 'PROACTIVE_SEND') {
     return dispatchProactiveSend_(event, nowIso, options);
   }

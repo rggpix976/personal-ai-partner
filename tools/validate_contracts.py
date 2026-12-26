@@ -451,10 +451,19 @@ def check_event_contract(results: Results) -> None:
             },
             "characterRuntimeMode": "legacy",
         },
+        "MORNING_WEATHER_SEND": {"targetDate": "2026-07-05", "requestedAt": NOW},
         "WEEKLY_BACKUP": {"backupDate": "2026-07-05", "requestedAt": NOW},
     }
     for event_type, payload in samples.items():
         assert_valid(results, validator, base_event(event_type, payload), f"Event {event_type} payload valid")
+
+    weather = base_event("MORNING_WEATHER_SEND", samples["MORNING_WEATHER_SEND"])
+    weather["attemptCount"] = 7
+    assert_valid(results, validator, weather, "Weather allows retries beyond five attempts")
+    assert_invalid(
+        results, validator, {**weather, "payload": {**weather["payload"], "latitude": 0}},
+        "Weather payload rejects coordinates",
+    )
 
     character_binding = {
         "profileSchemaVersion": "character-profile.v2",

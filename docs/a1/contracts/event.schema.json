@@ -25,6 +25,7 @@
         "MEMORY_EXTRACT",
         "DIARY_GENERATE",
         "PROACTIVE_SEND",
+        "MORNING_WEATHER_SEND",
         "WEEKLY_BACKUP"
       ]
     },
@@ -47,8 +48,7 @@
     },
     "attemptCount": {
       "type": "integer",
-      "minimum": 0,
-      "maximum": 5
+      "minimum": 0
     },
     "nextAttemptAt": {
       "type": [
@@ -155,10 +155,53 @@
     {
       "properties": {
         "eventType": {
+          "const": "MORNING_WEATHER_SEND"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "targetDate",
+            "requestedAt"
+          ],
+          "properties": {
+            "targetDate": {
+              "type": "string",
+              "format": "date"
+            },
+            "requestedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "eventType": {
           "const": "WEEKLY_BACKUP"
         },
         "payload": {
           "$ref": "https://acepilot.local/schemas/events/weekly-backup-payload.schema.json"
+        }
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "MORNING_WEATHER_SEND"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "attemptCount": {
+            "maximum": 5
+          }
         }
       }
     }

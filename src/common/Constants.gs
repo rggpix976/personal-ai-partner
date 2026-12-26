@@ -26,6 +26,7 @@ var APP_CONSTANTS = Object.freeze({
     'MEMORY_EXTRACT',
     'DIARY_GENERATE',
     'PROACTIVE_SEND',
+    'MORNING_WEATHER_SEND',
     'WEEKLY_BACKUP'
   ]),
   EVENT_STATUSES: Object.freeze([
@@ -205,6 +206,10 @@ var APP_CONSTANTS = Object.freeze({
     { key: 'PROACTIVE_SUBJECT_TEMPLATE', value: 'A check-in from {partnerName} ({targetDate})', type: 'string', description: 'Subject template for proactive messages. Placeholders: {partnerName}, {userName}, {lastUserMessageAt}, {now}, {targetDate}' },
     { key: 'PROACTIVE_BODY_TEMPLATE', value: 'Hi {userName},\n\nThis is a small check-in from {partnerName}.\nIt has been quiet since your last message around {lastUserMessageAt} JST.\n\nGenerated at: {now}', type: 'string', description: 'Body template for proactive messages. Placeholders: {partnerName}, {userName}, {lastUserMessageAt}, {now}, {targetDate}' },
     { key: 'PROACTIVE_MESSAGE_STYLE', value: 'Short, neutral, and considerate. Do not pressure the user to reply.', type: 'string', description: 'Style hint available to proactive message templates' },
+    { key: 'MORNING_WEATHER_ENABLED', value: 'false', type: 'bool', description: 'Send morning weather by email' },
+    { key: 'MORNING_WEATHER_TIME', value: '07:00', type: 'time', description: 'Morning weather start time (JST)' },
+    { key: 'MORNING_WEATHER_LATITUDE', value: '', type: 'float', description: 'Forecast latitude (-90 to 90)' },
+    { key: 'MORNING_WEATHER_LONGITUDE', value: '', type: 'float', description: 'Forecast longitude (-180 to 180)' },
     { key: 'QUIET_START', value: '23:00', type: 'time', description: 'Quiet hours start' },
     { key: 'QUIET_END', value: '08:00', type: 'time', description: 'Quiet hours end' },
     { key: 'PROACTIVE_RECHECK_MINUTES', value: '60', type: 'int', description: 'Deterministic proactive decision-sample slot duration' },

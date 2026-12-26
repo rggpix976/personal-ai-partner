@@ -154,6 +154,25 @@ function runA12CharacterProactiveGeminiAdapterTests() {
     );
   });
 
+  test('Weather generation receives rounded forecast without coordinates', function() {
+    var prompt;
+    withGeminiStub({
+      generateStructured: function(request) {
+        prompt = request.systemInstruction;
+        return {
+          data: { subject: 'おはよう', body: '雨だから傘を忘れずにね。' },
+          model: 'test', usage: { inputTokens: 1, outputTokens: 1 }
+        };
+      }
+    }, function() {
+      CharacterProactiveGeminiAdapter.createWeatherSession({
+        label: '雨', tempMaxC: 7.1, tempMinC: 1.8, latitude: 12.3456
+      }).generate({ context: generationView(), surface: 'PROACTIVE_AI', mode: 'CHARACTER' });
+    });
+    assert(prompt.indexOf('今日の天気：雨 / 最高7° 最低2°') >= 0 &&
+      prompt.indexOf('12.3456') < 0, 'Unexpected weather prompt.');
+  });
+
   test('primary generation uses strict proactive schema and allowlisted prompt data', function() {
     var captured = null;
     var schemaName = null;

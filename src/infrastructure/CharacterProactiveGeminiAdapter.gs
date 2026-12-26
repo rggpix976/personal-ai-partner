@@ -49,6 +49,10 @@ var CharacterProactiveGeminiAdapter = (function() {
       { reason: 'CHARACTER_PROACTIVE_GEMINI_SESSION_INVALID' }
     );
 
+    return buildSession_(null);
+  }
+
+  function buildSession_(forecast) {
     var usage = {
       apiCalls: 0,
       imageCalls: 0,
@@ -72,7 +76,7 @@ var CharacterProactiveGeminiAdapter = (function() {
 
       var request = buildGenerationRequest_(
         input.context,
-        null
+        null, forecast
       );
       var response = invoke_(
         'generated',
@@ -113,7 +117,7 @@ var CharacterProactiveGeminiAdapter = (function() {
       // violation category only.
       var request = buildGenerationRequest_(
         input.context,
-        input.category
+        input.category, forecast
       );
       var response = invoke_(
         'rewrite',
@@ -248,7 +252,7 @@ var CharacterProactiveGeminiAdapter = (function() {
     });
   }
 
-  function buildGenerationRequest_(context, rewriteCategory) {
+  function buildGenerationRequest_(context, rewriteCategory, forecast) {
     var trustedAuthority = trustedAuthority_(context);
     var taskInstruction = rewriteCategory == null
       ? [
@@ -282,7 +286,10 @@ var CharacterProactiveGeminiAdapter = (function() {
       'Refer to remembered details naturally; do not repeatedly say that you remember, store, or track them.',
       'Partner World facts may be continued but never expanded into a new event on this surface.',
       'Speak approved Partner World continuity naturally from inside the character viewpoint without calling it fictional, artificial, generated, or a setting.',
-      taskInstruction,
+      forecast ? taskInstruction +
+        ' Write a morning greeting about this forecast in 40-90 Japanese characters.' +
+        ' Do not add numbers, temperatures, or unsupported details in the body.' +
+        ' Forecast: ' + WeatherClient.formatTitle(forecast) : taskInstruction,
       'Return exactly one JSON object with exactly subject and body.',
       'subject is a concise in-character mail subject.',
       'body is the complete in-character proactive message.',
@@ -729,6 +736,7 @@ var CharacterProactiveGeminiAdapter = (function() {
   }
 
   return Object.freeze({
+    createWeatherSession: buildSession_,
     createSession: createSession
   });
 })();

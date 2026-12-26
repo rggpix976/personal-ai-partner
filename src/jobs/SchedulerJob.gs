@@ -2,6 +2,7 @@ function schedulerJob() {
   var now = new Date();
   var nowIso = toIsoStringInTokyo(now);
   var summary = {
+    morningWeather: null,
     proactive: null,
     diary: null,
     memory: null,
@@ -11,6 +12,7 @@ function schedulerJob() {
   };
 
   summary.maintenance = MaintenanceService.runPeriodicMaintenance(now);
+  summary.morningWeather = MorningWeatherService.schedule(now);
   summary.proactive = enqueueProactiveIfEligible_(now);
   summary.memory = enqueueMemoryExtractionIfDue_(nowIso);
   summary.diary = enqueueDiaryIfDue_(now);

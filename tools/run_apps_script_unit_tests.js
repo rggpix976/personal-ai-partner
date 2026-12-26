@@ -138,6 +138,8 @@ vm.createContext(context);
   'src/infrastructure/CharacterMemoryGeminiAdapter.gs',
   'src/infrastructure/CharacterProactiveGeminiAdapter.gs',
   'src/infrastructure/GmailNotifier.gs',
+  'src/infrastructure/WeatherClient.gs',
+  'src/application/MorningWeatherService.gs',
   'src/application/QueueService.gs',
   'src/application/CharacterPackService.gs',
   'src/application/CharacterProfileService.gs',
@@ -197,6 +199,7 @@ vm.createContext(context);
   'src/tests/A15CharacterSettingsUiTests.gs',
   'src/tests/A16ImmersionSafetyAuditTests.gs',
   'src/tests/A17DiaryArchiveUiTests.gs',
+  'src/tests/A18MorningWeatherTests.gs',
   'src/tests/RunAllTests.gs'
 ].forEach((file) => {
   vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });

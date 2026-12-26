@@ -235,6 +235,20 @@ runA16ImmersionSafetyAuditTests()
 Deployment, trigger, configuration, and production-data changes must remain
 separate controlled operations.
 
+## Morning weather email
+
+Morning weather is off by default. In the `config` sheet, use the coordinates
+shown when you right-click a location in Google Maps. A nearby public place
+works too. Open-Meteo receives the coordinates directly.
+
+1. Set `MORNING_WEATHER_LATITUDE` and `MORNING_WEATHER_LONGITUDE` (float,
+   decimal degrees, latitude first). Both are blank by default.
+2. Set `MORNING_WEATHER_TIME` (time, `HH:mm` JST, default `07:00`, before noon).
+3. Set `MORNING_WEATHER_ENABLED` (bool) to `true`. The existing scheduler
+   and queue worker deliver one email to the owner, even during quiet hours.
+   Forecast failures retry every 15 minutes until noon JST. Weather does
+   not count toward regular proactive limits. Optional ntfy support is planned.
+
 ## Validation commands
 
 Install development dependencies in an isolated Python environment, then run:

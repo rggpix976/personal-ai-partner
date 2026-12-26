@@ -23,7 +23,8 @@ function runAllSelfTests() {
     'runA14CharacterMemoryIntegrationTests',
     'runA15CharacterSettingsUiTests',
     'runA16ImmersionSafetyAuditTests',
-    'runA17DiaryArchiveUiTests'
+    'runA17DiaryArchiveUiTests',
+    'runA18MorningWeatherTests'
   ];
   var summary = {
     ok: true,
