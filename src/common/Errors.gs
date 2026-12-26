@@ -1,4 +1,6 @@
 var APP_ERROR_DEFINITIONS = Object.freeze({
+  WEATHER_TEMPORARY_FAILURE: { userMessage: '天気を取得できませんでした。', retryable: true, retryStrategy: 'COMMON_BACKOFF', httpStatus: 503 },
+  WEATHER_BAD_RESPONSE: { userMessage: '天気予報の応答が不正です。', retryable: true, retryStrategy: 'COMMON_BACKOFF', httpStatus: 502 },
   VALIDATION_REQUEST_INVALID: { userMessage: '送信内容が正しくありません。', retryable: false, retryStrategy: 'NONE', httpStatus: 400 },
   VALIDATION_TEXT_TOO_LONG: { userMessage: 'メッセージが長すぎます。', retryable: false, retryStrategy: 'NONE', httpStatus: 400 },
   VALIDATION_IMAGE_UNSUPPORTED: { userMessage: '対応していない画像形式です。', retryable: false, retryStrategy: 'NONE', httpStatus: 400 },

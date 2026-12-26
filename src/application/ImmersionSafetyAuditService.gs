@@ -109,15 +109,18 @@ var ImmersionSafetyAuditService = (function() {
       var event = normalizeEvent_(rawEvent || {});
       if (
         !event.payload ||
-        event.payload.characterRuntimeMode !== 'enforced'
+        (event.eventType !== 'MORNING_WEATHER_SEND' &&
+          event.payload.characterRuntimeMode !== 'enforced')
       ) {
         return;
       }
 
-      state.enforcedEventCount += 1;
-      event.bindingValid = isBindingValid_(
-        event.payload.characterBinding
-      );
+      if (event.eventType === 'MORNING_WEATHER_SEND') {
+        event.bindingValid = Validators.isDateString(event.payload.targetDate);
+      } else {
+        state.enforcedEventCount += 1;
+        event.bindingValid = isBindingValid_(event.payload.characterBinding);
+      }
       event.recordedUnsafe = {};
       graph.all.push(event);
 
@@ -401,11 +404,13 @@ var ImmersionSafetyAuditService = (function() {
       }
 
       var event = graph.byId[origin] || null;
+      var weather = event && event.eventType === 'MORNING_WEATHER_SEND';
       if (
-        !event ||
-        event.eventType !== 'PROACTIVE_SEND' ||
-        !event.payload ||
-        event.payload.characterRuntimeMode !== 'enforced'
+        !event || (!weather && (
+          event.eventType !== 'PROACTIVE_SEND' ||
+          !event.payload ||
+          event.payload.characterRuntimeMode !== 'enforced'
+        ))
       ) {
         state.checked.proactiveMarkers += 1;
         state.unsafe.proactiveMarkers += 1;
@@ -416,24 +421,28 @@ var ImmersionSafetyAuditService = (function() {
         return;
       }
 
+      var fallback = weather && approvalInfo.populated === 0 &&
+        row.text === row.proactive_subject + '\n' + MorningWeatherService.fallbackGreeting &&
+        /^今日の天気：[ぁ-んァ-ン一-龯（）]+ \/ 最高-?\d+° 最低-?\d+°$/.test(row.proactive_subject);
       var valid =
         Validators.isUuidV4(origin) &&
         String(row.request_id || '') !== '' &&
         String(row.request_id || '') ===
           String(
-            event.payload.messageDedupeKey || ''
+            weather ? 'morning-weather:' + event.payload.targetDate :
+              event.payload.messageDedupeKey || ''
           ) &&
-        approvalInfo.complete &&
+        (fallback || approvalInfo.complete) &&
         String(row.text || '').trim() !== '' &&
         String(row.proactive_subject || '').trim() !== '' &&
-        isApprovalValid_(
+        (fallback || isApprovalValid_(
           approvalInfo.approval,
-          ['PROACTIVE_AI', 'PROACTIVE_RETRY'],
+          weather ? ['PROACTIVE_AI'] : ['PROACTIVE_AI', 'PROACTIVE_RETRY'],
           approvalInfo.approval &&
             approvalInfo.approval.surface === 'PROACTIVE_RETRY'
             ? null
             : event.payload.characterBinding
-        );
+        ));
       if (
         row.status === 'completed' &&
         event.status !== 'DONE'
@@ -453,6 +462,9 @@ var ImmersionSafetyAuditService = (function() {
         if (!valid) {
           state.unsafe.sentProactiveMarkers += 1;
         }
+      } else if (weather && row.status === 'failed' && row.error_code === 'WEATHER_WINDOW_EXPIRED') {
+        // The deadline passed between persisting the claim and calling the provider.
+        return;
       } else if (
         row.status === 'accepted' ||
         (
@@ -699,7 +711,7 @@ var ImmersionSafetyAuditService = (function() {
     if (eventType === 'CHAT_REPLY') {
       return 'chatMessages';
     }
-    if (eventType === 'PROACTIVE_SEND') {
+    if (eventType === 'PROACTIVE_SEND' || eventType === 'MORNING_WEATHER_SEND') {
       return 'proactiveMarkers';
     }
     if (eventType === 'DIARY_GENERATE') {

@@ -1523,15 +1523,21 @@ var ProactiveMessageService = (function() {
         row.proactive_origin_event_id || ''
       );
       var event = eventsById[originEventId] || null;
+      if (!event && Validators.isUuidV4(originEventId) &&
+          String(row.request_id || '').indexOf('morning-weather:') === 0) {
+        event = SheetRepository.getEventById(originEventId);
+      }
       var valid = Boolean(
         Validators.isUuidV4(originEventId) &&
           event &&
-          event.eventType === 'PROACTIVE_SEND' &&
           event.status === 'DONE' &&
           event.payload &&
-          String(event.payload.messageDedupeKey || '') !== '' &&
-          String(event.payload.messageDedupeKey) ===
-            String(row.request_id || '') &&
+          (event.eventType === 'MORNING_WEATHER_SEND'
+            ? Validators.isDateString(event.payload.targetDate) &&
+              row.request_id === 'morning-weather:' + event.payload.targetDate
+            : event.eventType === 'PROACTIVE_SEND' &&
+              String(event.payload.messageDedupeKey || '') !== '' &&
+              String(event.payload.messageDedupeKey) === String(row.request_id || '')) &&
           !row.error_code
       );
       var candidate = {
@@ -3297,6 +3303,7 @@ var ProactiveMessageService = (function() {
   }
 
   return {
+    recordCharacterUsageBestEffort: recordCharacterUsageBestEffort_,
     evaluateLocalConditions: evaluateLocalConditions,
     evaluateByAi: evaluateByAi,
     prepareDispatch: prepareDispatch,

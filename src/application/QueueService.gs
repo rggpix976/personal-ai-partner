@@ -9,6 +9,13 @@ var QueueService = (function() {
   function enqueue(event) {
     return LockManager.withScriptLock('queue-enqueue', function() {
       var normalized = normalizeEventForInsert_(event);
+      // A completed or dead weather event also owns its calendar day.
+      if (normalized.eventType === 'MORNING_WEATHER_SEND') {
+        var prior = SheetRepository.getEventByDedupeKey(normalized.dedupeKey);
+        if (prior) {
+          return prior;
+        }
+      }
       var existing = normalized.eventType === 'DIARY_GENERATE'
         ? findActiveDiaryEventByDateWithoutLock_(normalized.payload.diaryDate)
         : SheetRepository.getActiveEventByDedupeKey(normalized.dedupeKey);
@@ -265,7 +272,8 @@ var QueueService = (function() {
       var normalizedError = normalizeError(error);
       var persistedError = toPersistedError(normalizedError);
       var nextAttemptCount = Number(event.attemptCount || 0) + 1;
-      if (nextAttemptCount >= DEFAULTS.maxAttempts) {
+      if (nextAttemptCount >= DEFAULTS.maxAttempts &&
+          !RetryPolicy.isWeatherRetry(event.eventType, normalizedError.code)) {
         return markDeadWithoutLock_(eventId, normalizedError, nextAttemptCount);
       }
       var retryAtIso = normalizeNextAttemptAt_(nextAttemptAt);
@@ -563,6 +571,10 @@ var QueueService = (function() {
         action: 'DO_NOT_REPLAY',
         reason: 'WAIT_FOR_FRESH_ELIGIBILITY_EVALUATION'
       },
+      MORNING_WEATHER_SEND: {
+        action: 'DO_NOT_REPLAY',
+        reason: 'WAIT_FOR_NEXT_MORNING'
+      },
       WEEKLY_BACKUP: {
         action: 'MANUAL_REVIEW_REQUIRED',
         reason: 'VERIFY_EXISTING_BACKUP_BEFORE_RETRY'
@@ -595,11 +607,11 @@ var QueueService = (function() {
       'VALIDATION_REQUEST_INVALID',
       'dedupeKey is required.'
     );
-    if (eventType === 'PROACTIVE_SEND') {
+    if (eventType === 'PROACTIVE_SEND' || eventType === 'MORNING_WEATHER_SEND') {
       ensure(
         dedupeKey === generatedDedupeKey,
         'VALIDATION_REQUEST_INVALID',
-        'PROACTIVE_SEND dedupeKey must match its decision payload.'
+        eventType + ' dedupeKey must match its decision payload.'
       );
     }
     return {
@@ -799,6 +811,16 @@ var QueueService = (function() {
         diaryPayload.originalEventId = payload.originalEventId;
       }
       return diaryPayload;
+    }
+    if (eventType === 'MORNING_WEATHER_SEND') {
+      ensure(
+        Validators.isDateString(payload.targetDate) &&
+          Validators.isIsoDateTimeString(payload.requestedAt) &&
+          Object.keys(payload).length === 2,
+        'VALIDATION_REQUEST_INVALID',
+        'Morning weather requires only targetDate and requestedAt.'
+      );
+      return { targetDate: payload.targetDate, requestedAt: payload.requestedAt };
     }
     if (eventType === 'PROACTIVE_SEND') {
       var hasOwn = Object.prototype.hasOwnProperty;
@@ -1062,6 +1084,9 @@ var QueueService = (function() {
         payload.targetDate + ':' +
         Number(payload.sequence) + ':' +
         String(payload.decisionSlot);
+    }
+    if (eventType === 'MORNING_WEATHER_SEND') {
+      return 'morning-weather:' + payload.targetDate;
     }
     if (eventType === 'WEEKLY_BACKUP') {
       return 'WEEKLY_BACKUP:' + payload.backupDate;

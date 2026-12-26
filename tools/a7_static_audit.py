@@ -41,6 +41,7 @@ BIDI_CODEPOINTS = {
 }
 
 APPROVED_URLFETCH = {
+    "src/infrastructure/WeatherClient.gs",
     "src/infrastructure/GeminiClient.gs",
     "src/tests/A7StaticSelfTest.gs",
     "src/tests/A7IntegrationSelfTest.gs",
@@ -166,7 +167,7 @@ def check_forbidden_apis(root: Path, path: Path, text: str, findings: List[Findi
         return
 
     if re.search(r"\bUrlFetchApp\s*\.", text) and rel not in APPROVED_URLFETCH:
-        findings.append(Finding("ERROR", rel, "UrlFetchApp is only allowed inside GeminiClient or tests."))
+        findings.append(Finding("ERROR", rel, "UrlFetchApp is only allowed inside GeminiClient, WeatherClient or approved tests."))
 
     if re.search(r"\bMailApp\s*\.", text) and rel not in APPROVED_MAILAPP and not rel.startswith("src/tests/"):
         findings.append(Finding("ERROR", rel, "MailApp is only allowed inside GmailNotifier or tests."))

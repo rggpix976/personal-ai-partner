@@ -6,11 +6,26 @@ var RetryPolicy = (function() {
     4: 120
   };
 
+  function isWeatherRetry(type, code) {
+    return type === 'MORNING_WEATHER_SEND' &&
+      (code === 'WEATHER_TEMPORARY_FAILURE' || code === 'WEATHER_BAD_RESPONSE');
+  }
+
   function getRetryDecision(error, attemptCount, now, context) {
     var normalized = normalizeError(error);
     var reference = now || new Date();
     context = context || {};
 
+    if (isWeatherRetry(context.eventType, normalized.code)) {
+      var noon = new Date(context.payload.targetDate + 'T12:00:00+09:00');
+      var delay = Math.min(15 * 60000, noon.getTime() - reference.getTime());
+      return {
+        action: delay > 0 ? 'RETRY_WAIT' : 'DONE',
+        nextAttemptAt: delay > 0 ? new Date(reference.getTime() + delay) : null,
+        retryAfterMs: delay > 0 ? delay : null,
+        reason: delay > 0 ? normalized.code : 'WEATHER_WINDOW_EXPIRED'
+      };
+    }
     if (normalized.code === 'MAIL_QUOTA_EXHAUSTED') {
       return buildMailQuotaDecision(reference, context);
     }
@@ -85,6 +100,7 @@ var RetryPolicy = (function() {
   }
 
   return {
+    isWeatherRetry: isWeatherRetry,
     getRetryDecision: getRetryDecision,
     getNextDailyWindow: getNextDailyWindow
   };
