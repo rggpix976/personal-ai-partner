@@ -239,7 +239,11 @@ separate controlled operations.
 
 Morning weather is off by default. In the `config` sheet, use the coordinates
 shown when you right-click a location in Google Maps. A nearby public place
-works too. Open-Meteo receives the coordinates directly.
+works too. Open-Meteo receives the coordinates directly. If the request fails
+or the forecast is invalid, the same attempt immediately queries MET Norway
+with coordinates rounded to four decimal places.
+
+Fallback data from [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), summarized from available forecasts for the day in JST.
 
 1. Set `MORNING_WEATHER_LATITUDE` and `MORNING_WEATHER_LONGITUDE` (float,
    decimal degrees, latitude first). Both are blank by default.
