@@ -22,21 +22,72 @@ function runA18MorningWeatherTests() {
   function daily() {
     return { time: [day], weathercode: [63], temperature_2m_min: [1.9], temperature_2m_max: [7.4] };
   }
-  function fetch(status, body) {
+  function point(time, temp, symbol, six) {
+    var data = { instant: { details: { air_temperature: temp } } };
+    if (symbol) data.next_1_hours = { summary: { symbol_code: symbol } };
+    if (six) data.next_6_hours = { summary: { symbol_code: six } };
+    return { time: time, data: data };
+  }
+  function fetch(status, body, series, calls) {
+    calls = calls || [];
     return WeatherClient.fetchTodayForecast({
-      latitude: 0, longitude: 0, expectedDate: day,
-      httpFetch: function(url) {
-        assert(url.indexOf('timezone=Asia%2FTokyo') > 0);
+      latitude: 1.234567, longitude: -2.30001, expectedDate: day,
+      httpFetch: function(url, params) {
+        calls.push({ url: url, params: params });
+        if (status === 0 && calls.length === 1) throw new Error('offline');
+        var met = calls.length === 2 && series;
         return {
-          getResponseCode: function() { return status; },
-          getContentText: function() { return body; }
+          getResponseCode: function() { return met ? 200 : status; },
+          getContentText: function() { return met ? JSON.stringify({ properties: { timeseries: series } }) : body; }
         };
       }
     });
   }
   test('Open-Meteo legacy code and rounded title', function() {
-    assert(WeatherClient.formatTitle(fetch(200, JSON.stringify({ daily: daily() }))) ===
+    var calls = [];
+    var result = fetch(200, JSON.stringify({ daily: daily() }), null, calls);
+    assert(calls.length === 1 && calls[0].url.indexOf('timezone=Asia%2FTokyo') > 0);
+    assert(result.source === 'open-meteo' && result.code === 63);
+    assert(WeatherClient.formatTitle(result) ===
       '今日の天気：雨 / 最高7° 最低2°');
+  });
+  var midnight = '2026-12-25T15:00:00Z';
+  test('429 falls back immediately with rounded coordinates and JST boundaries', function() {
+    var calls = [];
+    var result = fetch(429, '', [
+      point('2026-12-25T14:00:00Z', -20, 'thunder'),
+      point(midnight, -3.2, 'clearsky_night', 'thunder'),
+      point('2026-12-26T02:00:00Z', 5, null, 'heavysnowshowers_day'),
+      point('2026-12-26T14:00:00Z', 7.1, 'heavyrain'),
+      point('2026-12-26T15:00:00Z', 30, 'thunder')
+    ], calls);
+    assert(calls.length === 2 && calls[0].url.indexOf('https://api.open-meteo.com/') === 0);
+    assert(calls[1].url === 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=1.2346&lon=-2.3000');
+    assert(calls[1].params.headers['User-Agent'] === 'personal-ai-partner/1.0 https://github.com/rggpix976/personal-ai-partner');
+    assert(result.source === 'metno' && result.code === -1 && result.date === day);
+    assert(result.tempMinC === -3.2 && result.tempMaxC === 7.1 && result.label === '大雪');
+  });
+  test('Invalid primary data falls back and thunder takes priority', function() {
+    var d = daily();
+    d.temperature_2m_min = [null];
+    var result = fetch(200, JSON.stringify({ daily: d }), [
+      point(midnight, 0, 'rainshowersandthunder_night'), point('2026-12-26T01:00:00Z', 1, 'snow')
+    ]);
+    assert(result.label === '雷' && result.source === 'metno');
+  });
+  test('Transport failure falls back and unknown symbols are neutral', function() {
+    assert(fetch(0, '', [point(midnight, 0, 'unrecognized')]).label === '天気不明');
+  });
+  test('Broken JSON falls back to a six-hour forecast', function() {
+    assert(fetch(200, '{', [point(midnight, 0, null, 'partlycloudy_day')]).label === '晴れ時々くもり');
+  });
+  test('MET Norway requires a forecast for the requested day', function() {
+    expect('WEATHER_BAD_RESPONSE', function() { fetch(429, '', [point('2026-12-26T15:00:00Z', 1, 'rain')]); });
+  });
+  test('MET Norway rejects invalid temperatures', function() {
+    [null, -81, 66].forEach(function(temp) {
+      expect('WEATHER_BAD_RESPONSE', function() { fetch(429, '', [point(midnight, temp, 'rain')]); });
+    });
   });
   test('Modern weather code and unknown label', function() {
     var d = daily();
@@ -45,7 +96,9 @@ function runA18MorningWeatherTests() {
     assert(WeatherClient.labelForCode(4) === '天気不明');
   });
   test('HTTP failure', function() {
-    expect('WEATHER_TEMPORARY_FAILURE', function() { fetch(503, ''); });
+    var calls = [];
+    expect('WEATHER_TEMPORARY_FAILURE', function() { fetch(503, '', null, calls); });
+    assert(calls.length === 2);
   });
   test('Broken JSON', function() {
     expect('WEATHER_BAD_RESPONSE', function() { fetch(200, '{'); });

@@ -1,17 +1,8 @@
-/**
- * WeatherClient.gs — 朝の天気統合の試作（2026-12-26）
- *
- * Open-Meteo（合言葉不要）から今日の天気・最高／最低気温を取得するだけの部品。
- * 送信・予約・生成は一切しない。推しアプリ本体へ入れる時は
- * src/infrastructure/WeatherClient.gs として置く想定。
- *
- * 本体へ入れる時に必要な追加作業:
- * - Errors.gs に WEATHER_TEMPORARY_FAILURE / WEATHER_BAD_RESPONSE の定義を足す
- * - Constants.gs の CONFIG_DEFAULTS に場所・時刻などの設定を足す
- *   （緯度経度は個人の場所なので、公開版の初期値に実在の自宅座標を入れない）
- */
+/** 朝の予報を Open-Meteo、失敗時は MET Norway から取得する。 */
 var WeatherClient = (function() {
   var API_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
+  var MET_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
+  var MET_AGENT = 'personal-ai-partner/1.0 https://github.com/rggpix976/personal-ai-partner';
   var TIME_ZONE = 'Asia/Tokyo';
 
   // WMO weather code → 素の日本語ラベル（口調は生成側の仕事なので、ここは中立に）
@@ -81,7 +72,7 @@ var WeatherClient = (function() {
 
   /**
    * Open-Meteo の応答（パース済みオブジェクト）を検証して、
-   * { date, code, label, tempMinC, tempMaxC } に整える。
+   * { date, code, label, tempMinC, tempMaxC, source } に整える。
    * expectedDate（'YYYY-MM-DD'）を渡すと、その日の予報でなければ失敗にする。
    */
   function parseForecast_(payload, expectedDate) {
@@ -105,9 +96,12 @@ var WeatherClient = (function() {
       fail_('WEATHER_BAD_RESPONSE', 'Weather forecast is not for the expected date.');
     }
 
-    var code = Number(codes[0]);
-    var tempMaxC = Number(maxes[0]);
-    var tempMinC = Number(mins[0]);
+    var code = codes[0];
+    var tempMaxC = maxes[0];
+    var tempMinC = mins[0];
+    if (typeof code !== 'number' || typeof tempMaxC !== 'number' || typeof tempMinC !== 'number') {
+      fail_('WEATHER_BAD_RESPONSE', 'Weather daily values must be numbers.');
+    }
     if (!isFinite(code) || Math.floor(code) !== code || code < 0 || code > 99) {
       fail_('WEATHER_BAD_RESPONSE', 'Weather code is invalid.');
     }
@@ -117,6 +111,7 @@ var WeatherClient = (function() {
     }
 
     return {
+      source: 'open-meteo',
       date: date,
       code: code,
       label: labelForCode_(code),
@@ -125,40 +120,104 @@ var WeatherClient = (function() {
     };
   }
 
-  /**
-   * 今日の予報を取得する。
-   * options: { latitude, longitude, expectedDate, httpFetch }
-   * httpFetch はテスト用。省略時は UrlFetchApp.fetch を使う。
-   */
+  // 後ろのラベルほど優先する。昼夜・極夜の区別は日別の表示には使わない。
+  var MET_CONDITIONS = [
+    [/^clearsky$/, '快晴'],
+    [/^fair$/, '晴れ'],
+    [/^partlycloudy$/, '晴れ時々くもり'],
+    [/^cloudy$/, 'くもり'],
+    [/^fog$/, '霧'],
+    [/^drizzle$/, '霧雨'],
+    [/^lightrain(showers)?$/, '小雨'],
+    [/^rain(showers)?$/, '雨'],
+    [/^heavyrain(showers)?$/, '強い雨'],
+    [/^(light|heavy)?sleet(showers)?$/, 'みぞれ'],
+    [/^lightsnow(showers)?$/, '小雪'],
+    [/^snow(showers)?$/, '雪'],
+    [/^heavysnow(showers)?$/, '大雪'],
+    [/^(thunder|(lights?|heavy)?(rain|snow|sleet)(showers)?andthunder)$/, '雷']
+  ];
+
+  function metRank_(symbol) {
+    var code = symbol.replace(/_(day|night|polartwilight)$/, '');
+    return MET_CONDITIONS.findIndex(function(condition) { return condition[0].test(code); });
+  }
+
+  function parseMetForecast_(payload, expectedDate) {
+    var series = payload && payload.properties && payload.properties.timeseries;
+    if (!Array.isArray(series)) {
+      fail_('WEATHER_BAD_RESPONSE', 'MET Norway timeseries is missing.');
+    }
+    var date = expectedDate || Utilities.formatDate(new Date(), TIME_ZONE, 'yyyy-MM-dd');
+    var min = Infinity;
+    var max = -Infinity;
+    var rank = -1;
+    series.forEach(function(entry) {
+      var time = entry && entry.time;
+      if (typeof time !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|\+00:00)$/.test(time) || !isFinite(Date.parse(time))) {
+        fail_('WEATHER_BAD_RESPONSE', 'MET Norway forecast time is invalid.');
+      }
+      if (Utilities.formatDate(new Date(time), TIME_ZONE, 'yyyy-MM-dd') !== date) return;
+      var data = entry.data || {};
+      var details = data.instant && data.instant.details;
+      var temp = details && details.air_temperature;
+      if (typeof temp !== 'number' || !isFinite(temp) || temp < -80 || temp > 65) {
+        fail_('WEATHER_BAD_RESPONSE', 'MET Norway temperature is invalid.');
+      }
+      min = Math.min(min, temp);
+      max = Math.max(max, temp);
+      var one = data.next_1_hours && data.next_1_hours.summary;
+      var six = data.next_6_hours && data.next_6_hours.summary;
+      var symbol = (one && one.symbol_code) || (six && six.symbol_code);
+      if (typeof symbol !== 'string' || !symbol) {
+        fail_('WEATHER_BAD_RESPONSE', 'MET Norway weather symbol is missing.');
+      }
+      rank = Math.max(rank, metRank_(symbol));
+    });
+    if (min > max) {
+      fail_('WEATHER_BAD_RESPONSE', 'MET Norway has no forecast for the expected date.');
+    }
+    var label = rank < 0 ? '天気不明' : MET_CONDITIONS[rank][1];
+    return { date: date, code: -1, label: label, tempMinC: min, tempMaxC: max, source: 'metno' };
+  }
+
+  function fetchJson_(httpFetch, url, headers) {
+    var params = { method: 'get', muteHttpExceptions: true };
+    if (headers) params.headers = headers;
+    var response;
+    var status;
+    try {
+      response = httpFetch(url, params);
+      status = Number(response.getResponseCode());
+    } catch (ignoredTransportError) {
+      fail_('WEATHER_TEMPORARY_FAILURE', 'Weather request failed.');
+    }
+
+    if (!isFinite(status) || status < 200 || status >= 300) {
+      fail_('WEATHER_TEMPORARY_FAILURE', 'Weather request returned HTTP ' + status + '.');
+    }
+
+    try {
+      return JSON.parse(response.getContentText());
+    } catch (ignoredParseError) {
+      fail_('WEATHER_BAD_RESPONSE', 'Weather response is not valid JSON.');
+    }
+  }
+
   function fetchTodayForecast(options) {
     options = options || {};
     var url = buildForecastUrl_(options.latitude, options.longitude);
     var httpFetch = options.httpFetch || function(targetUrl, params) {
       return UrlFetchApp.fetch(targetUrl, params);
     };
-
-    var response;
     try {
-      response = httpFetch(url, {
-        method: 'get',
-        muteHttpExceptions: true
-      });
-    } catch (ignoredTransportError) {
-      fail_('WEATHER_TEMPORARY_FAILURE', 'Weather request failed.');
+      return parseForecast_(fetchJson_(httpFetch, url), options.expectedDate);
+    } catch (error) {
+      if (error.code !== 'WEATHER_TEMPORARY_FAILURE' && error.code !== 'WEATHER_BAD_RESPONSE') throw error;
     }
-
-    var status = Number(response.getResponseCode());
-    if (status < 200 || status >= 300) {
-      fail_('WEATHER_TEMPORARY_FAILURE', 'Weather request returned HTTP ' + status + '.');
-    }
-
-    var payload;
-    try {
-      payload = JSON.parse(response.getContentText());
-    } catch (ignoredParseError) {
-      fail_('WEATHER_BAD_RESPONSE', 'Weather response is not valid JSON.');
-    }
-    return parseForecast_(payload, options.expectedDate);
+    var metUrl = MET_URL + '?lat=' + Number(options.latitude).toFixed(4) +
+      '&lon=' + Number(options.longitude).toFixed(4);
+    return parseMetForecast_(fetchJson_(httpFetch, metUrl, { 'User-Agent': MET_AGENT }), options.expectedDate);
   }
 
   /** タイトル／件名に入れる、機械的に決まる天気の行。 */
